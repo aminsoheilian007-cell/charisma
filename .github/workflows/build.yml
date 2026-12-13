@@ -1,4 +1,4 @@
-name: Build Android and Windows
+name: Build Android APK
 
 on:
   workflow_dispatch:
@@ -37,48 +37,3 @@ jobs:
         with:
           name: Perfume-Shop-Android-APK
           path: build/app/outputs/flutter-apk/app-release.apk
-
-  build-windows:
-    name: Build Windows App
-    runs-on: windows-latest
-    defaults:
-      run:
-        shell: pwsh
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Download & Extract Flutter SDK
-        run: |
-          Write-Host "Downloading Flutter SDK..."
-          $url = "https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_3.24.0-stable.zip"
-          Invoke-WebRequest -Uri $url -OutFile "flutter.zip"
-          Write-Host "Extracting Flutter SDK..."
-          Expand-Archive -Path "flutter.zip" -DestinationPath "C:\src"
-          Remove-Item "flutter.zip"
-
-      - name: Add Flutter to PATH
-        run: |
-          echo "C:\src\flutter\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-
-      - name: Enable Windows Desktop
-        run: flutter config --enable-windows-desktop
-
-      - name: Generate Windows Files
-        run: flutter create . --platforms=windows
-
-      - name: Install Dependencies
-        run: flutter pub get
-
-      - name: Build Windows
-        run: flutter build windows --release
-
-      - name: Compress Windows Output
-        run: |
-          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath build\perfume_windows.zip
-
-      - name: Upload Windows Zip
-        uses: actions/upload-artifact@v4
-        with:
-          name: Perfume-Shop-Windows-App
-          path: build/perfume_windows.zip
