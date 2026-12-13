@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:sqflite/sqflite.dart';
-import 'package:path/path.dart';
+import 'package:path/path.dart' as p;
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -40,8 +40,8 @@ class PerfumeHomePage extends StatefulWidget {
 class _PerfumeHomePageState extends State<PerfumeHomePage> {
   Database? _db;
   List<Map<String, dynamic>> _products = [];
-  final Map<int, int> _cart = {}; // id -> count
-  int _customerPoints = 150; // امتیاز باشگاه مشتریان
+  final Map<int, int> _cart = {};
+  int _customerPoints = 150;
 
   @override
   void initState() {
@@ -50,7 +50,7 @@ class _PerfumeHomePageState extends State<PerfumeHomePage> {
   }
 
   Future<void> _initDatabase() async {
-    String path = join(await getDatabasesPath(), 'perfume_shop.db');
+    String path = p.join(await getDatabasesPath(), 'perfume_shop.db');
     _db = await openDatabase(
       path,
       version: 1,
@@ -64,7 +64,6 @@ class _PerfumeHomePageState extends State<PerfumeHomePage> {
             stock INTEGER
           )
         ''');
-        // درج داده‌های نمونه
         await db.insert('products', {'name': 'ادکلن بلو دی شانل (اسپری)', 'category': 'ادکلن شرکتی', 'price': 1250000, 'stock': 15});
         await db.insert('products', {'name': 'اسانس گرمی تام فورد (گرم)', 'category': 'اسانس روغنی', 'price': 18000, 'stock': 500});
         await db.insert('products', {'name': 'ادکلن ساواج دیور', 'category': 'ادکلن شرکتی', 'price': 1400000, 'stock': 8});
@@ -104,7 +103,7 @@ class _PerfumeHomePageState extends State<PerfumeHomePage> {
     _cart.forEach((id, qty) {
       final product = _products.firstWhere((p) => p['id'] == id, orElse: () => {});
       if (product.isNotEmpty) {
-        total += (product['price'] as num) * qty;
+        total += ((product['price'] as num) * qty).toDouble();
       }
     });
     return total;
@@ -113,7 +112,6 @@ class _PerfumeHomePageState extends State<PerfumeHomePage> {
   Future<void> _checkout() async {
     if (_cart.isEmpty) return;
     
-    // کسر از انبار دیتابیس
     for (var entry in _cart.entries) {
       final id = entry.key;
       final qty = entry.value;
@@ -131,7 +129,7 @@ class _PerfumeHomePageState extends State<PerfumeHomePage> {
     }
 
     setState(() {
-      _customerPoints += 20; // پاداش خرید در باشگاه مشتریان
+      _customerPoints += 20;
       _cart.clear();
     });
 
@@ -168,7 +166,6 @@ class _PerfumeHomePageState extends State<PerfumeHomePage> {
       ),
       body: Row(
         children: [
-          // بخش فهرست محصولات و انبار
           Expanded(
             flex: 3,
             child: Column(
@@ -205,7 +202,6 @@ class _PerfumeHomePageState extends State<PerfumeHomePage> {
             ),
           ),
           const VerticalDivider(width: 1),
-          // بخش صندوق POS و سبد خرید
           Expanded(
             flex: 2,
             child: Column(
@@ -223,7 +219,7 @@ class _PerfumeHomePageState extends State<PerfumeHomePage> {
                             final qty = entry.value;
                             final product = _products.firstWhere((p) => p['id'] == id, orElse: () => {});
                             if (product.isEmpty) return const SizedBox.shrink();
-                            double itemTotal = (product['price'] as num) * qty;
+                            double itemTotal = ((product['price'] as num) * qty).toDouble();
                             return ListTile(
                               title: Text(product['name']),
                               subtitle: Text('$qty عدد × ${product['price']} = $itemTotal تومان'),
