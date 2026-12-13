@@ -13,32 +13,35 @@ class PerfumeApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'سامانه مدیریت عطر',
+      title: 'سامانه مدیریت عطرینو',
       theme: ThemeData(
         useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF6366F1),
+          brightness: Brightness.light,
+        ),
       ),
       debugShowCheckedModeBanner: false,
       builder: (context, child) => Directionality(
         textDirection: TextDirection.rtl,
         child: child!,
       ),
-      home: const MainScreen(),
+      home: const HomeScreen(),
     );
   }
 }
 
-class MainScreen extends StatefulWidget {
-  const MainScreen({super.key});
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
 
   @override
-  State<MainScreen> createState() => _MainScreenState();
+  State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _MainScreenState extends State<MainScreen> {
+class _HomeScreenState extends State<HomeScreen> {
   int _currentIndex = 0;
   Database? _db;
-  bool _loading = true;
+  bool _isInit = true;
 
   @override
   void initState() {
@@ -48,12 +51,12 @@ class _MainScreenState extends State<MainScreen> {
 
   Future<void> _initDb() async {
     final dbPath = await getDatabasesPath();
-    final path = p.join(dbPath, 'perfume_shop.db');
+    final path = p.join(dbPath, 'perfume_store_pro.db');
 
     _db = await openDatabase(
       path,
       version: 1,
-      onCreate: (db, v) async {
+      onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE products (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -100,13 +103,14 @@ class _MainScreenState extends State<MainScreen> {
           )
         ''');
 
+        // Seed initial data
         await db.insert('products', {
           'name': 'ادکلن تام فورد بلک ارکید',
           'type': 'box',
           'category': 'ادکلن',
           'purchase_price': 5000000.0,
           'sale_price': 7500000.0,
-          'stock': 10.0,
+          'stock': 12.0,
           'min_stock': 2.0
         });
         await db.insert('products', {
@@ -115,24 +119,24 @@ class _MainScreenState extends State<MainScreen> {
           'category': 'اسانس',
           'purchase_price': 25000.0,
           'sale_price': 45000.0,
-          'stock': 500.0,
+          'stock': 600.0,
           'min_stock': 50.0
         });
         await db.insert('customers', {
-          'name': 'مشتری عمومی (حضوری)',
+          'name': 'مشتری آزاد (حضوری)',
           'phone': '09000000000',
           'preferred_scent': 'تلخ و خنک',
-          'points': 0
+          'points': 5
         });
       },
     );
 
-    setState(() => _loading = false);
+    setState(() => _isInit = false);
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_loading || _db == null) {
+    if (_isInit || _db == null) {
       return const Scaffold(
         body: Center(child: CircularProgressIndicator()),
       );
@@ -152,23 +156,16 @@ class _MainScreenState extends State<MainScreen> {
             selectedIndex: _currentIndex,
             onDestinationSelected: (i) => setState(() => _currentIndex = i),
             labelType: NavigationRailLabelType.all,
+            backgroundColor: const Color(0xFF1E1B4B),
+            selectedIconTheme: const IconThemeData(color: Colors.white),
+            unselectedIconTheme: const IconThemeData(color: Colors.white60),
+            selectedTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+            unselectedTextStyle: const TextStyle(color: Colors.white60),
             destinations: const [
-              NavigationRailDestination(
-                icon: Icon(Icons.point_of_sale),
-                label: Text('صندوق'),
-              ),
-              NavigationRailDestination(
-                icon: Icon(Icons.inventory),
-                label: Text('انبار'),
-              ),
-              NavigationRailDestination(
-                icon: Icon(Icons.people),
-                label: Text('مشتریان'),
-              ),
-              NavigationRailDestination(
-                icon: Icon(Icons.receipt),
-                label: Text('فاکتورها'),
-              ),
+              NavigationRailDestination(icon: Icon(Icons.point_of_sale), label: Text('صندوق')),
+              NavigationRailDestination(icon: Icon(Icons.inventory_2), label: Text('انبار')),
+              NavigationRailDestination(icon: Icon(Icons.people), label: Text('مشتریان')),
+              NavigationRailDestination(icon: Icon(Icons.receipt_long), label: Text('فاکتورها')),
             ],
           ),
           const VerticalDivider(width: 1),
@@ -179,7 +176,7 @@ class _MainScreenState extends State<MainScreen> {
   }
 }
 
-// ۱. ماژول صندوق فروش (POS)
+// POS Module
 class PosPage extends StatefulWidget {
   final Database db;
   const PosPage({super.key, required this.db});
@@ -194,15 +191,15 @@ class _PosPageState extends State<PosPage> {
   Map<String, dynamic>? selectedCustomer;
   final List<Map<String, dynamic>> cart = [];
   final TextEditingController discountCtrl = TextEditingController(text: '0');
-  String paymentType = 'کارت‌خوان';
+  String paymentMethod = 'کارت‌خوان';
 
   @override
   void initState() {
     super.initState();
-    load();
+    _load();
   }
 
-  Future<void> load() async {
+  Future<void> _load() async {
     final p = await widget.db.query('products');
     final c = await widget.db.query('customers');
     setState(() {
@@ -214,7 +211,7 @@ class _PosPageState extends State<PosPage> {
     });
   }
 
-  void addToCart(Map<String, dynamic> prod, double qty) {
+  void _addToCart(Map<String, dynamic> prod, double qty) {
     final stock = (prod['stock'] as num).toDouble();
     if (qty > stock) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -222,9 +219,9 @@ class _PosPageState extends State<PosPage> {
       );
       return;
     }
-    final index = cart.indexWhere((element) => element['id'] == prod['id']);
-    if (index >= 0) {
-      cart[index]['qty'] += qty;
+    final idx = cart.indexWhere((e) => e['id'] == prod['id']);
+    if (idx >= 0) {
+      cart[idx]['qty'] += qty;
     } else {
       cart.add({
         'id': prod['id'],
@@ -243,45 +240,47 @@ class _PosPageState extends State<PosPage> {
     return (subtotal - disc) > 0 ? (subtotal - disc) : 0.0;
   }
 
-  Future<void> checkout() async {
+  Future<void> _checkout() async {
     if (cart.isEmpty) return;
     final now = DateTime.now().toString().substring(0, 19);
     final disc = double.tryParse(discountCtrl.text) ?? 0.0;
 
-    final invId = await widget.db.insert('invoices', {
-      'customer_name': selectedCustomer?['name'] ?? 'مشتری',
-      'total_amount': subtotal,
-      'discount': disc,
-      'final_amount': finalTotal,
-      'payment_type': paymentType,
-      'date_time': now,
-    });
-
-    for (var item in cart) {
-      await widget.db.insert('invoice_items', {
-        'invoice_id': invId,
-        'product_name': item['name'],
-        'quantity': item['qty'],
-        'unit_price': item['price'],
-        'total_price': item['price'] * item['qty'],
+    await widget.db.transaction((txn) async {
+      final invId = await txn.insert('invoices', {
+        'customer_name': selectedCustomer?['name'] ?? 'مشتری آزاد',
+        'total_amount': subtotal,
+        'discount': disc,
+        'final_amount': finalTotal,
+        'payment_type': paymentMethod,
+        'date_time': now,
       });
 
-      await widget.db.rawUpdate(
-        'UPDATE products SET stock = stock - ? WHERE id = ?',
-        [item['qty'], item['id']],
-      );
-    }
+      for (var item in cart) {
+        await txn.insert('invoice_items', {
+          'invoice_id': invId,
+          'product_name': item['name'],
+          'quantity': item['qty'],
+          'unit_price': item['price'],
+          'total_price': item['price'] * item['qty'],
+        });
+
+        await txn.rawUpdate(
+          'UPDATE products SET stock = stock - ? WHERE id = ?',
+          [item['qty'], item['id']],
+        );
+      }
+    });
 
     cart.clear();
     discountCtrl.text = '0';
-    load();
+    _load();
 
     if (!mounted) return;
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('ثبت موفق'),
-        content: Text('فاکتور با موفقیت ثبت شد.\nمبلغ نهایی: $finalTotal تومان'),
+        title: const Text('ثبت موفق فاکتور'),
+        content: Text('مبلغ نهایی: $finalTotal تومان\nفاکتور با موفقیت در سیستم ثبت شد.'),
         actions: [
           FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('تایید'))
         ],
@@ -292,30 +291,66 @@ class _PosPageState extends State<PosPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('صندوق فروش عطر و ادکلن')),
+      appBar: AppBar(
+        title: const Text('صندوق فروش POS'),
+        actions: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: DropdownButton<int>(
+              value: selectedCustomer?['id'],
+              hint: const Text('انتخاب مشتری'),
+              items: customers.map((c) {
+                return DropdownMenuItem<int>(
+                  value: c['id'] as int,
+                  child: Text('${c['name']} (${c['points']} امتیاز)'),
+                );
+              }).toList(),
+              onChanged: (id) {
+                setState(() {
+                  selectedCustomer = customers.firstWhere((c) => c['id'] == id);
+                });
+              },
+            ),
+          )
+        ],
+      ),
       body: Row(
         children: [
           Expanded(
             flex: 3,
-            child: ListView.builder(
-              padding: const EdgeInsets.all(8),
+            child: GridView.builder(
+              padding: const EdgeInsets.all(12),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                childAspectRatio: 2.3,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+              ),
               itemCount: products.length,
               itemBuilder: (ctx, i) {
                 final p = products[i];
                 final isGram = p['type'] == 'gram';
                 return Card(
-                  child: ListTile(
-                    title: Text(p['name']),
-                    subtitle: Text('موجودی: ${p['stock']} ${isGram ? "گرم" : "عدد"} | قیمت: ${p['sale_price']} تومان'),
-                    trailing: FilledButton(
-                      onPressed: () {
-                        if (isGram) {
-                          _askGram(p);
-                        } else {
-                          addToCart(p, 1.0);
-                        }
-                      },
-                      child: Text(isGram ? 'توزین' : 'افزودن'),
+                  child: InkWell(
+                    onTap: () {
+                      if (isGram) {
+                        _showScaleDialog(p);
+                      } else {
+                        _addToCart(p, 1.0);
+                      }
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(p['name'], maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 4),
+                          Text('${p['sale_price']} تومان', style: const TextStyle(color: Colors.grey)),
+                          Text('موجودی: ${p['stock']} ${isGram ? "گرم" : "عدد"}', style: const TextStyle(fontSize: 11, color: Colors.indigo)),
+                        ],
+                      ),
                     ),
                   ),
                 );
@@ -327,26 +362,30 @@ class _PosPageState extends State<PosPage> {
             flex: 2,
             child: Container(
               color: Colors.grey.shade50,
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(16),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('سبد خرید جاری', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                  const Text('سبد خرید جاری', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                   const Divider(),
                   Expanded(
-                    child: ListView.builder(
-                      itemCount: cart.length,
-                      itemBuilder: (ctx, i) {
-                        final item = cart[i];
-                        return ListTile(
-                          title: Text(item['name']),
-                          subtitle: Text('${item['qty']} × ${item['price']}'),
-                          trailing: IconButton(
-                            icon: const Icon(Icons.delete, color: Colors.red),
-                            onPressed: () => setState(() => cart.removeAt(i)),
+                    child: cart.isEmpty
+                        ? const Center(child: Text('سبد خالی است'))
+                        : ListView.builder(
+                            itemCount: cart.length,
+                            itemBuilder: (ctx, i) {
+                              final item = cart[i];
+                              return ListTile(
+                                dense: true,
+                                title: Text(item['name']),
+                                subtitle: Text('${item['qty']} × ${item['price']}'),
+                                trailing: IconButton(
+                                  icon: const Icon(Icons.delete, color: Colors.red, size: 18),
+                                  onPressed: () => setState(() => cart.removeAt(i)),
+                                ),
+                              );
+                            },
                           ),
-                        );
-                      },
-                    ),
                   ),
                   const Divider(),
                   Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
@@ -360,13 +399,13 @@ class _PosPageState extends State<PosPage> {
                     onChanged: (_) => setState(() {}),
                   ),
                   Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                    const Text('قابل پرداخت:', style: TextStyle(fontWeight: FontWeight.bold)),
-                    Text('$finalTotal تومان', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.purple)),
+                    const Text('مبلغ قابل پرداخت:', style: TextStyle(fontWeight: FontWeight.bold)),
+                    Text('$finalTotal تومان', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.indigo)),
                   ]),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 12),
                   FilledButton(
-                    onPressed: checkout,
-                    child: const Text('ثبت نهایی فاکتور'),
+                    onPressed: _checkout,
+                    child: const Text('ثبت نهایی و صدور فاکتور'),
                   ),
                 ],
               ),
@@ -377,23 +416,27 @@ class _PosPageState extends State<PosPage> {
     );
   }
 
-  void _askGram(Map<String, dynamic> p) {
-    final ctrl = TextEditingController(text: '10');
+  void _showScaleDialog(Map<String, dynamic> product) {
+    final ctrl = TextEditingController(text: '15');
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('وزن اسانس (${p['name']})'),
-        content: TextField(controller: ctrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'وزن به گرم')),
+        title: Text('وزن‌کشی اسانس: ${product['name']}'),
+        content: TextField(
+          controller: ctrl,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(labelText: 'مقدار به گرم'),
+        ),
         actions: [
           FilledButton(
             onPressed: () {
               final val = double.tryParse(ctrl.text);
               if (val != null && val > 0) {
                 Navigator.pop(ctx);
-                addToCart(p, val);
+                _addToCart(product, val);
               }
             },
-            child: const Text('افزودن'),
+            child: const Text('افزودن به سبد'),
           )
         ],
       ),
@@ -401,7 +444,7 @@ class _PosPageState extends State<PosPage> {
   }
 }
 
-// ۲. ماژول انبارداری
+// Inventory Module
 class InventoryPage extends StatefulWidget {
   final Database db;
   const InventoryPage({super.key, required this.db});
@@ -416,26 +459,29 @@ class _InventoryPageState extends State<InventoryPage> {
   @override
   void initState() {
     super.initState();
-    load();
+    _load();
   }
 
-  Future<void> load() async {
-    final res = await widget.db.query('products');
+  Future<void> _load() async {
+    final res = await widget.db.query('products', orderBy: 'id DESC');
     setState(() => items = res);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('مدیریت انبار')),
+      appBar: AppBar(title: const Text('مدیریت انبار عطر و ملزومات')),
       body: ListView.builder(
+        padding: const EdgeInsets.all(12),
         itemCount: items.length,
         itemBuilder: (ctx, i) {
           final it = items[i];
           final isGram = it['type'] == 'gram';
-          return ListTile(
-            title: Text(it['name']),
-            subtitle: Text('موجودی: ${it['stock']} ${isGram ? "گرم" : "عدد"} | قیمت فروش: ${it['sale_price']} تومان'),
+          return Card(
+            child: ListTile(
+              title: Text(it['name'], style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text('موجودی: ${it['stock']} ${isGram ? "گرم" : "عدد"} | قیمت فروش: ${it['sale_price']} تومان'),
+            ),
           );
         },
       ),
@@ -443,7 +489,7 @@ class _InventoryPageState extends State<InventoryPage> {
   }
 }
 
-// ۳. ماژول باشگاه مشتریان
+// CRM Customers Module
 class CustomersPage extends StatefulWidget {
   final Database db;
   const CustomersPage({super.key, required this.db});
@@ -458,30 +504,34 @@ class _CustomersPageState extends State<CustomersPage> {
   @override
   void initState() {
     super.initState();
-    load();
+    _load();
   }
 
-  Future<void> load() async {
-    final res = await widget.db.query('customers');
+  Future<void> _load() async {
+    final res = await widget.db.query('customers', orderBy: 'points DESC');
     setState(() => list = res);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('باشگاه مشتریان')),
+      appBar: AppBar(title: const Text('باشگاه مشتریان CRM')),
       body: ListView.builder(
+        padding: const EdgeInsets.all(12),
         itemCount: list.length,
-        itemBuilder: (ctx, i) => ListTile(
-          title: Text(list[i]['name']),
-          subtitle: Text('تلفن: ${list[i]['phone']} | سلیقه: ${list[i]['preferred_scent']}'),
+        itemBuilder: (ctx, i) => Card(
+          child: ListTile(
+            title: Text(list[i]['name'], style: const TextStyle(fontWeight: FontWeight.bold)),
+            subtitle: Text('تلفن: ${list[i]['phone']} | سلیقه بویایی: ${list[i]['preferred_scent']}'),
+            trailing: Chip(label: Text('${list[i]['points']} امتیاز')),
+          ),
         ),
       ),
     );
   }
 }
 
-// ۴. ماژول سوابق فاکتورها
+// Invoices Archive Module
 class InvoicesPage extends StatefulWidget {
   final Database db;
   const InvoicesPage({super.key, required this.db});
@@ -496,23 +546,26 @@ class _InvoicesPageState extends State<InvoicesPage> {
   @override
   void initState() {
     super.initState();
-    load();
+    _load();
   }
 
-  Future<void> load() async {
-    final res = await widget.db.query('invoices');
+  Future<void> _load() async {
+    final res = await widget.db.query('invoices', orderBy: 'id DESC');
     setState(() => list = res);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('سوابق فاکتورها')),
+      appBar: AppBar(title: const Text('سوابق فاکتورهای صادر شده')),
       body: ListView.builder(
+        padding: const EdgeInsets.all(12),
         itemCount: list.length,
-        itemBuilder: (ctx, i) => ListTile(
-          title: Text('فاکتور #${list[i]['id']} - ${list[i]['customer_name']}'),
-          subtitle: Text('مبلغ: ${list[i]['final_amount']} تومان | تاریخ: ${list[i]['date_time']}'),
+        itemBuilder: (ctx, i) => Card(
+          child: ListTile(
+            title: Text('فاکتور #${list[i]['id']} - ${list[i]['customer_name']}'),
+            subtitle: Text('مبلغ: ${list[i]['final_amount']} تومان | تاریخ: ${list[i]['date_time']}'),
+          ),
         ),
       ),
     );
