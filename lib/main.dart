@@ -103,7 +103,6 @@ class _HomeScreenState extends State<HomeScreen> {
           )
         ''');
 
-        // Seed initial data
         await db.insert('products', {
           'name': 'ادکلن تام فورد بلک ارکید',
           'type': 'box',
@@ -159,8 +158,8 @@ class _HomeScreenState extends State<HomeScreen> {
             backgroundColor: const Color(0xFF1E1B4B),
             selectedIconTheme: const IconThemeData(color: Colors.white),
             unselectedIconTheme: const IconThemeData(color: Colors.white60),
-            selectedTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-            unselectedTextStyle: const TextStyle(color: Colors.white60),
+            selectedLabelTextStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+            unselectedLabelTextStyle: const TextStyle(color: Colors.white60),
             destinations: const [
               NavigationRailDestination(icon: Icon(Icons.point_of_sale), label: Text('صندوق')),
               NavigationRailDestination(icon: Icon(Icons.inventory_2), label: Text('انبار')),
@@ -176,7 +175,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-// POS Module
+// ---------------------- POS ----------------------
 class PosPage extends StatefulWidget {
   final Database db;
   const PosPage({super.key, required this.db});
@@ -444,7 +443,7 @@ class _PosPageState extends State<PosPage> {
   }
 }
 
-// Inventory Module
+// ---------------------- Inventory ----------------------
 class InventoryPage extends StatefulWidget {
   final Database db;
   const InventoryPage({super.key, required this.db});
@@ -489,7 +488,7 @@ class _InventoryPageState extends State<InventoryPage> {
   }
 }
 
-// CRM Customers Module
+// ---------------------- CRM ----------------------
 class CustomersPage extends StatefulWidget {
   final Database db;
   const CustomersPage({super.key, required this.db});
@@ -531,7 +530,7 @@ class _CustomersPageState extends State<CustomersPage> {
   }
 }
 
-// Invoices Archive Module
+// ---------------------- Invoices ----------------------
 class InvoicesPage extends StatefulWidget {
   final Database db;
   const InvoicesPage({super.key, required this.db});
