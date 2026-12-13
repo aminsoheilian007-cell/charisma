@@ -14,14 +14,17 @@ jobs:
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
-          distribution: 'zulu'
+          distribution: 'temurin'
           java-version: '17'
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.24.0'
           channel: 'stable'
+          cache: true
+
+      - name: Generate Missing Platform Files
+        run: flutter create . --platforms=android
 
       - name: Install Dependencies
         run: flutter pub get
@@ -29,7 +32,7 @@ jobs:
       - name: Build APK
         run: flutter build apk --release
 
-      - name: Upload APK Artifact
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Perfume-Shop-Android-APK
@@ -45,11 +48,14 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.24.0'
           channel: 'stable'
+          cache: true
 
       - name: Enable Windows Desktop
         run: flutter config --enable-windows-desktop
+
+      - name: Generate Missing Platform Files
+        run: flutter create . --platforms=windows
 
       - name: Install Dependencies
         run: flutter pub get
@@ -57,8 +63,13 @@ jobs:
       - name: Build Windows
         run: flutter build windows --release
 
-      - name: Upload Windows Artifact
+      - name: Compress Windows Output
+        shell: pwsh
+        run: |
+          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath build\perfume_windows.zip
+
+      - name: Upload Windows Zip
         uses: actions/upload-artifact@v4
         with:
           name: Perfume-Shop-Windows-App
-          path: build/windows/x64/runner/Release/
+          path: build/perfume_windows.zip
