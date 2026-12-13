@@ -23,7 +23,7 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Generate Missing Platform Files
+      - name: Generate Android Files
         run: flutter create . --platforms=android
 
       - name: Install Dependencies
@@ -41,6 +41,9 @@ jobs:
   build-windows:
     name: Build Windows App
     runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -54,7 +57,7 @@ jobs:
       - name: Enable Windows Desktop
         run: flutter config --enable-windows-desktop
 
-      - name: Generate Missing Platform Files
+      - name: Generate Windows Files
         run: flutter create . --platforms=windows
 
       - name: Install Dependencies
@@ -64,7 +67,6 @@ jobs:
         run: flutter build windows --release
 
       - name: Compress Windows Output
-        shell: pwsh
         run: |
           Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath build\perfume_windows.zip
 
