@@ -41,9 +41,6 @@ jobs:
   build-windows:
     name: Build Windows App
     runs-on: windows-latest
-    defaults:
-      run:
-        shell: pwsh
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -54,21 +51,25 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Enable Windows Desktop
+      - name: Config Windows
+        shell: cmd
         run: flutter config --enable-windows-desktop
 
-      - name: Generate Windows Files
+      - name: Generate Windows Project
+        shell: cmd
         run: flutter create . --platforms=windows
 
-      - name: Install Dependencies
+      - name: Get Dependencies
+        shell: cmd
         run: flutter pub get
 
-      - name: Build Windows
+      - name: Build Windows Release
+        shell: cmd
         run: flutter build windows --release
 
-      - name: Compress Windows Output
-        run: |
-          Compress-Archive -Path build\windows\x64\runner\Release\* -DestinationPath build\perfume_windows.zip
+      - name: Compress Windows Artifact
+        shell: powershell
+        run: Compress-Archive -Path "build\windows\x64\runner\Release\*" -DestinationPath "build\perfume_windows.zip"
 
       - name: Upload Windows Zip
         uses: actions/upload-artifact@v4
