@@ -13,14 +13,13 @@ class PerfumeBusinessApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'سامانه مدیریت تخصصی فروشگاه عطر',
+      title: 'سامانه مدیریت فروشگاه عطر',
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(
           seedColor: const Color(0xFF673AB7),
           brightness: Brightness.light,
         ),
-        fontFamily: 'Tahoma',
       ),
       debugShowCheckedModeBanner: false,
       builder: (context, child) => Directionality(
@@ -58,21 +57,19 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
       path,
       version: 1,
       onCreate: (db, version) async {
-        // جدول محصولات (انبار دو منظوره)
         await db.execute('''
           CREATE TABLE products (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
-            type TEXT NOT NULL, -- 'box' (ادکلن جعبه‌ای) یا 'gram' (اسانس گرمی) یا 'accessory' (شیشه/ملزومات)
+            type TEXT NOT NULL,
             category TEXT,
             purchase_price REAL,
             sale_price REAL,
-            stock REAL, -- پشتیبانی از اعشار برای وزن دقیق اسانس
+            stock REAL,
             min_stock REAL
           )
         ''');
 
-        // جدول مشتریان و CRM
         await db.execute('''
           CREATE TABLE customers (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -84,7 +81,6 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
           )
         ''');
 
-        // جدول فاکتورها
         await db.execute('''
           CREATE TABLE invoices (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -98,7 +94,6 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
           )
         ''');
 
-        // جدول جزئیات فاکتور
         await db.execute('''
           CREATE TABLE invoice_items (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -111,9 +106,8 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
           )
         ''');
 
-        // داده‌های اولیه نمونه
         await db.insert('products', {
-          'name': 'ادکلن کرید اونتوس ۱۰۰ میل (اورجینال)',
+          'name': 'ادکلن کرید اونتوس ۱۰۰ میل',
           'type': 'box',
           'category': 'ادکلن پلمپ',
           'purchase_price': 12000000,
@@ -122,16 +116,16 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
           'min_stock': 2,
         });
         await db.insert('products', {
-          'name': 'اسانس خالص مگاماره اورتو پاریسی (سوئیسی)',
+          'name': 'اسانس مگاماره روغنی',
           'type': 'gram',
-          'category': 'اسانس روغنی',
+          'category': 'اسانس',
           'purchase_price': 22000,
           'sale_price': 38000,
           'stock': 450.5,
           'min_stock': 50.0,
         });
         await db.insert('products', {
-          'name': 'شیشه اسپری ۳۰ میل کریستال لوکس',
+          'name': 'شیشه اسپری کریستال ۳۰ میل',
           'type': 'accessory',
           'category': 'ملزومات',
           'purchase_price': 25000,
@@ -165,7 +159,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
             children: [
               CircularProgressIndicator(),
               SizedBox(height: 16),
-              Text('در حال بارگذاری سیستم جامع انبارداری و فروش...'),
+              Text('در حال بارگذاری دیتابیس...'),
             ],
           ),
         ),
@@ -221,9 +215,7 @@ class _MainLayoutScreenState extends State<MainLayoutScreen> {
   }
 }
 
-// -------------------------------------------------------------
-// ۱. ماژول صندوق و صدور فاکتور (POS)
-// -------------------------------------------------------------
+// ۱. ماژول صندوق فروش POS
 class PosSaleScreen extends StatefulWidget {
   final Database db;
   const PosSaleScreen({super.key, required this.db});
@@ -329,7 +321,6 @@ class _PosSaleScreenState extends State<PosSaleScreen> {
     final double discount = double.tryParse(_discountController.text) ?? 0.0;
     final now = DateTime.now().toString().substring(0, 19);
 
-    // ثبت فاکتور
     final invoiceId = await widget.db.insert('invoices', {
       'customer_id': _selectedCustomer?['id'] ?? 1,
       'customer_name': _selectedCustomer?['name'] ?? 'مشتری حضوری',
@@ -340,7 +331,6 @@ class _PosSaleScreenState extends State<PosSaleScreen> {
       'date_time': now,
     });
 
-    // ثبت اقلام فاکتور و کسر خودکار از انبار
     for (var item in _cartItems) {
       await widget.db.insert('invoice_items', {
         'invoice_id': invoiceId,
@@ -351,14 +341,12 @@ class _PosSaleScreenState extends State<PosSaleScreen> {
         'total_price': item['price'] * item['qty'],
       });
 
-      // کاهش موجودی انبار
       await widget.db.rawUpdate(
         'UPDATE products SET stock = stock - ? WHERE id = ?',
         [item['qty'], item['id']],
       );
     }
 
-    // افزایش امتیاز باشگاه مشتریان (هر ۱۰۰ هزار تومان ۱ امتیاز)
     if (_selectedCustomer != null && _selectedCustomer!['id'] != 1) {
       final earnedPoints = (_finalTotal / 100000).floor();
       await widget.db.rawUpdate(
@@ -378,18 +366,12 @@ class _PosSaleScreenState extends State<PosSaleScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.check_circle, color: Colors.green),
-            SizedBox(width: 8),
-            Text('فاکتور صادر شد'),
-          ],
-        ),
-        content: Text('شماره فاکتور: $invoiceId\nمبلغ نهایی: ${_formatMoney(_finalTotal)} تومان\nموجودی انبار به‌روزرسانی شد.'),
+        title: const Text('فاکتور صادر شد'),
+        content: Text('شماره فاکتور: $invoiceId\nمبلغ نهایی: ${_formatMoney(_finalTotal)} تومان'),
         actions: [
           FilledButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('تایید و چاپ فاکتور'),
+            child: const Text('تایید'),
           ),
         ],
       ),
@@ -407,7 +389,7 @@ class _PosSaleScreenState extends State<PosSaleScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('صندوق فروش و ثبت فاکتور عطر'),
+        title: const Text('صندوق فروش و ثبت فاکتور'),
         actions: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16.0),
@@ -431,7 +413,6 @@ class _PosSaleScreenState extends State<PosSaleScreen> {
       ),
       body: Row(
         children: [
-          // ستون محصولات انبار
           Expanded(
             flex: 3,
             child: Padding(
@@ -442,7 +423,7 @@ class _PosSaleScreenState extends State<PosSaleScreen> {
                     controller: _searchController,
                     onChanged: _filterProducts,
                     decoration: const InputDecoration(
-                      hintText: 'جستجوی نام عطر، اسانس یا ملزومات...',
+                      hintText: 'جستجوی نام عطر یا اسانس...',
                       prefixIcon: Icon(Icons.search),
                       border: OutlineInputBorder(),
                     ),
@@ -456,7 +437,6 @@ class _PosSaleScreenState extends State<PosSaleScreen> {
                         final isGram = p['type'] == 'gram';
                         final double stock = (p['stock'] as num).toDouble();
                         return Card(
-                          elevation: 1,
                           margin: const EdgeInsets.only(bottom: 8),
                           child: ListTile(
                             leading: CircleAvatar(
@@ -477,8 +457,8 @@ class _PosSaleScreenState extends State<PosSaleScreen> {
                                         _addItemToCart(p, 1.0);
                                       }
                                     },
-                              icon: const Icon(Icons.add_shopping_cart, size: 16),
-                              label: Text(isGram ? 'توزین و افزودن' : 'افزودن'),
+                              icon: const Icon(Icons.add, size: 16),
+                              label: Text(isGram ? 'توزین' : 'افزودن'),
                             ),
                           ),
                         );
@@ -490,7 +470,6 @@ class _PosSaleScreenState extends State<PosSaleScreen> {
             ),
           ),
           const VerticalDivider(width: 1),
-          // ستون فاکتور جاری
           Expanded(
             flex: 2,
             child: Container(
@@ -532,14 +511,14 @@ class _PosSaleScreenState extends State<PosSaleScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('جمع کل اقلام:'),
+                      const Text('جمع کل:'),
                       Text('${_formatMoney(_subtotal)} تومان', style: const TextStyle(fontWeight: FontWeight.bold)),
                     ],
                   ),
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      const Text('تخفیف (تومان):'),
+                      const Text('تخفیف:'),
                       const SizedBox(width: 16),
                       Expanded(
                         child: TextField(
@@ -555,7 +534,7 @@ class _PosSaleScreenState extends State<PosSaleScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text('مبلغ قابل پرداخت:', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.purple)),
+                      const Text('مبلغ قابل پرداخت:', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.purple)),
                       Text('${_formatMoney(_finalTotal)} تومان', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.purple)),
                     ],
                   ),
@@ -563,7 +542,7 @@ class _PosSaleScreenState extends State<PosSaleScreen> {
                   DropdownButtonFormField<String>(
                     value: _paymentMethod,
                     decoration: const InputDecoration(labelText: 'روش پرداخت', border: OutlineInputBorder(), isDense: true),
-                    items: ['کارت‌خوان', 'نقدی', 'کارت به کارت', 'نسیه/اعتباری']
+                    items: ['کارت‌خوان', 'نقدی', 'کارت به کارت', 'نسیه']
                         .map((m) => DropdownMenuItem(value: m, child: Text(m)))
                         .toList(),
                     onChanged: (val) => setState(() => _paymentMethod = val!),
@@ -573,7 +552,7 @@ class _PosSaleScreenState extends State<PosSaleScreen> {
                     style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
                     onPressed: _completeCheckout,
                     icon: const Icon(Icons.receipt),
-                    label: const Text('ثبت نهایی و صدور فاکتور', style: TextStyle(fontSize: 16)),
+                    label: const Text('ثبت نهایی و صدور فاکتور'),
                   ),
                 ],
               ),
@@ -589,7 +568,7 @@ class _PosSaleScreenState extends State<PosSaleScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('توزین اسانس: ${product['name']}'),
+        title: Text('توزین: ${product['name']}'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -615,7 +594,7 @@ class _PosSaleScreenState extends State<PosSaleScreen> {
                 _addItemToCart(product, val);
               }
             },
-            child: const Text('افزودن به فاکتور'),
+            child: const Text('افزودن به سبد'),
           ),
         ],
       ),
@@ -623,9 +602,7 @@ class _PosSaleScreenState extends State<PosSaleScreen> {
   }
 }
 
-// -------------------------------------------------------------
-// ۲. ماژول انبارداری دوگانه (ادکلن پلمپ و اسانس گرمی)
-// -------------------------------------------------------------
+// ۲. ماژول انبارداری دوگانه
 class InventoryScreen extends StatefulWidget {
   final Database db;
   const InventoryScreen({super.key, required this.db});
@@ -661,33 +638,33 @@ class _InventoryScreenState extends State<InventoryScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlgState) => AlertDialog(
-          title: Text(item == null ? 'ثبت کالای جدید در انبار' : 'ویرایش موجودی کالا'),
+          title: Text(item == null ? 'ثبت کالا در انبار' : 'ویرایش کالا'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'نام دقیق عطر یا کالا')),
+                TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'نام کالا')),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
                   value: type,
-                  decoration: const InputDecoration(labelText: 'نوع کالا (سیستم انبارداری)'),
+                  decoration: const InputDecoration(labelText: 'نوع کالا'),
                   items: const [
-                    DropdownMenuItem(value: 'box', child: Text('ادکلن شرکتی/اورجینال (شمارش عددی)')),
-                    DropdownMenuItem(value: 'gram', child: Text('اسانس گرمی (توزین به گرم)')),
-                    DropdownMenuItem(value: 'accessory', child: Text('شیشه و لوازم جانبی (عدد)')),
+                    DropdownMenuItem(value: 'box', child: Text('ادکلن پلمپ (شمارش عددی)')),
+                    DropdownMenuItem(value: 'gram', child: Text('اسانس گرمی (توزین دقیق)')),
+                    DropdownMenuItem(value: 'accessory', child: Text('شیشه و لوازم (عدد)')),
                   ],
                   onChanged: (val) => setDlgState(() => type = val!),
                 ),
                 const SizedBox(height: 8),
-                TextField(controller: catCtrl, decoration: const InputDecoration(labelText: 'دسته‌بندی (مثلاً تلخ، خنک، ادکلن زنانه)')),
+                TextField(controller: catCtrl, decoration: const InputDecoration(labelText: 'دسته‌بندی')),
                 const SizedBox(height: 8),
-                TextField(controller: pPriceCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'قیمت خرید (تومان)')),
+                TextField(controller: pPriceCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'قیمت خرید')),
                 const SizedBox(height: 8),
-                TextField(controller: sPriceCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'قیمت فروش (تومان)')),
+                TextField(controller: sPriceCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'قیمت فروش')),
                 const SizedBox(height: 8),
-                TextField(controller: stockCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'موجودی انبار (تعداد یا گرم)')),
+                TextField(controller: stockCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'موجودی')),
                 const SizedBox(height: 8),
-                TextField(controller: minStockCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'حداقل موجودی هشدار')),
+                TextField(controller: minStockCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'حداقل هشدار موجودی')),
               ],
             ),
           ),
@@ -713,7 +690,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 Navigator.pop(ctx);
                 _loadProducts();
               },
-              child: const Text('ذخیره در انبار'),
+              child: const Text('ذخیره'),
             ),
           ],
         ),
@@ -725,12 +702,12 @@ class _InventoryScreenState extends State<InventoryScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('مدیریت انبار عطر، اسانس و ملزومات'),
+        title: const Text('مدیریت انبار'),
         actions: [
           IconButton(
             icon: const Icon(Icons.add_circle, size: 28),
             onPressed: () => _openAddEditProductDialog(),
-            tooltip: 'تعریف کالای جدید',
+            tooltip: 'کالای جدید',
           ),
         ],
       ),
@@ -745,9 +722,106 @@ class _InventoryScreenState extends State<InventoryScreen> {
           final isGram = p['type'] == 'gram';
 
           return Card(
-            elevation: 2,
             margin: const EdgeInsets.only(bottom: 8),
             child: ListTile(
               leading: Icon(
                 isLowStock ? Icons.warning_amber_rounded : Icons.check_circle,
-                c
+                color: isLowStock ? Colors.orange : Colors.green,
+                size: 32,
+              ),
+              title: Text(p['name'], style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text(
+                'موجودی: $stock ${isGram ? "گرم" : "عدد"} | قیمت فروش: ${p['sale_price']} تومان',
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.edit, color: Colors.blue),
+                    onPressed: () => _openAddEditProductDialog(p),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.delete, color: Colors.red),
+                    onPressed: () async {
+                      await widget.db.delete('products', where: 'id = ?', whereArgs: [p['id']]);
+                      _loadProducts();
+                    },
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ۳. ماژول باشگاه مشتریان CRM
+class CustomerCrmScreen extends StatefulWidget {
+  final Database db;
+  const CustomerCrmScreen({super.key, required this.db});
+
+  @override
+  State<CustomerCrmScreen> createState() => _CustomerCrmScreenState();
+}
+
+class _CustomerCrmScreenState extends State<CustomerCrmScreen> {
+  List<Map<String, dynamic>> _customers = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCustomers();
+  }
+
+  Future<void> _loadCustomers() async {
+    final res = await widget.db.query('customers', orderBy: 'points DESC');
+    setState(() => _customers = res);
+  }
+
+  void _addCustomerDialog() {
+    final nameCtrl = TextEditingController();
+    final phoneCtrl = TextEditingController();
+    final scentCtrl = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('افزودن مشتری جدید'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'نام و نام خانوادگی')),
+            const SizedBox(height: 8),
+            TextField(controller: phoneCtrl, keyboardType: TextInputType.phone, decoration: const InputDecoration(labelText: 'شماره تلفن')),
+            const SizedBox(height: 8),
+            TextField(controller: scentCtrl, decoration: const InputDecoration(labelText: 'رایحه یا طبع مورد علاقه')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
+          FilledButton(
+            onPressed: () async {
+              if (nameCtrl.text.isNotEmpty) {
+                await widget.db.insert('customers', {
+                  'name': nameCtrl.text,
+                  'phone': phoneCtrl.text,
+                  'preferred_scent': scentCtrl.text,
+                  'points': 10,
+                  'created_at': DateTime.now().toIso8601String(),
+                });
+                if (!mounted) return;
+                Navigator.pop(ctx);
+                _loadCustomers();
+              }
+            },
+            child: const Text('ثبت'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget 
