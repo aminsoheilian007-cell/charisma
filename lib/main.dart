@@ -1,65 +1,283 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:path/path.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
-    sqfliteFfiInit();
-    databaseFactory = databaseFactoryFfi;
+  runApp(const PerfumeShopApp());
+}
+
+class PerfumeShopApp extends StatelessWidget {
+  const PerfumeShopApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'عطرینو | انبار و صندوق',
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.purple),
+        useMaterial3: true,
+      ),
+      debugShowCheckedModeBanner: false,
+      builder: (context, child) {
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: child!,
+        );
+      },
+      home: const PerfumeHomePage(),
+    );
   }
-  await StoreDb.instance.init();
-  runApp(const PerfumeApp());
 }
 
-class Product {
-  final int id; final String name; final String brand; final int price; final int stock;
-  const Product({required this.id, required this.name, required this.brand, required this.price, required this.stock});
-  factory Product.fromMap(Map<String, Object?> m) => Product(id:m['id'] as int, name:m['name'] as String, brand:m['brand'] as String, price:m['price'] as int, stock:m['stock'] as int);
+class PerfumeHomePage extends StatefulWidget {
+  const PerfumeHomePage({super.key});
+
+  @override
+  State<PerfumeHomePage> createState() => _PerfumeHomePageState();
 }
 
-class StoreDb {
-  StoreDb._(); static final instance = StoreDb._(); late Database db;
-  Future<void> init() async {
-    final path = p.join(await getDatabasesPath(), 'perfume_pos.db');
-    db = await openDatabase(path, version:1, onCreate:(d, _) async {
-      await d.execute('CREATE TABLE products(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, brand TEXT NOT NULL, price INTEGER NOT NULL, stock INTEGER NOT NULL)');
-      await d.execute('CREATE TABLE sales(id INTEGER PRIMARY KEY AUTOINCREMENT, total INTEGER NOT NULL, created_at TEXT NOT NULL)');
-      final batch = d.batch();
-      for (final x in [
-        ['بلو شنل', 'Chanel', 8500000, 12], ['ساواج', 'Dior', 7200000, 9], ['باکارات رژ', 'Maison Francis Kurkdjian', 12800000, 5], ['بلک اوپیوم', 'Yves Saint Laurent', 6900000, 8], ['لایت بلو', 'Dolce & Gabbana', 5800000, 10], ['عود وود', 'Tom Ford', 14900000, 4],
-      ]) { batch.insert('products', {'name':x[0], 'brand':x[1], 'price':x[2], 'stock':x[3]}); }
-      await batch.commit(noResult:true);
+class _PerfumeHomePageState extends State<PerfumeHomePage> {
+  Database? _db;
+  List<Map<String, dynamic>> _products = [];
+  final Map<int, int> _cart = {}; // id -> count
+  int _customerPoints = 150; // امتیاز باشگاه مشتریان
+
+  @override
+  void initState() {
+    super.initState();
+    _initDatabase();
+  }
+
+  Future<void> _initDatabase() async {
+    String path = join(await getDatabasesPath(), 'perfume_shop.db');
+    _db = await openDatabase(
+      path,
+      version: 1,
+      onCreate: (db, version) async {
+        await db.execute('''
+          CREATE TABLE products(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT,
+            category TEXT,
+            price REAL,
+            stock INTEGER
+          )
+        ''');
+        // درج داده‌های نمونه
+        await db.insert('products', {'name': 'ادکلن بلو دی شانل (اسپری)', 'category': 'ادکلن شرکتی', 'price': 1250000, 'stock': 15});
+        await db.insert('products', {'name': 'اسانس گرمی تام فورد (گرم)', 'category': 'اسانس روغنی', 'price': 18000, 'stock': 500});
+        await db.insert('products', {'name': 'ادکلن ساواج دیور', 'category': 'ادکلن شرکتی', 'price': 1400000, 'stock': 8});
+        await db.insert('products', {'name': 'اسانس گرمی اونتوس کرید (گرم)', 'category': 'اسانس روغنی', 'price': 22000, 'stock': 350});
+      },
+    );
+    _loadProducts();
+  }
+
+  Future<void> _loadProducts() async {
+    if (_db == null) return;
+    final data = await _db!.query('products');
+    setState(() {
+      _products = data;
     });
   }
-  Future<List<Product>> products() async => (await db.query('products', orderBy:'name')).map(Product.fromMap).toList();
-  Future<void> checkout(Map<int,int> cart, int total) async {
-    await db.transaction((txn) async {
-      for (final e in cart.entries) {
-        final rows = await txn.rawUpdate('UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?', [e.value,e.key,e.value]);
-        if (rows != 1) throw Exception('موجودی یکی از کالاها کافی نیست');
+
+  void _addToCart(int id) {
+    setState(() {
+      _cart[id] = (_cart[id] ?? 0) + 1;
+    });
+  }
+
+  void _removeFromCart(int id) {
+    setState(() {
+      if (_cart.containsKey(id)) {
+        _cart[id] = _cart[id]! - 1;
+        if (_cart[id]! <= 0) {
+          _cart.remove(id);
+        }
       }
-      await txn.insert('sales', {'total':total,'created_at':DateTime.now().toIso8601String()});
     });
   }
-}
 
-class PerfumeApp extends StatelessWidget {
-  const PerfumeApp({super.key});
-  @override Widget build(BuildContext context) => MaterialApp(title:'عطرینو | فروش و انبار', debugShowCheckedModeBanner:false, theme:ThemeData(colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xff7652a8)),useMaterial3:true), home:const PosPage());
-}
+  double _calculateTotal() {
+    double total = 0;
+    _cart.forEach((id, qty) {
+      final product = _products.firstWhere((p) => p['id'] == id, orElse: () => {});
+      if (product.isNotEmpty) {
+        total += (product['price'] as num) * qty;
+      }
+    });
+    return total;
+  }
 
-class PosPage extends StatefulWidget { const PosPage({super.key}); @override State<PosPage> createState()=>_PosPageState(); }
-class _PosPageState extends State<PosPage> {
-  List<Product> items=[]; final Map<int,int> cart={}; bool loading=true;
-  @override void initState(){super.initState(); refresh();}
-  Future<void> refresh() async { final x=await StoreDb.instance.products(); if(mounted)setState(() { items=x; loading=false; }); }
-  int get total => items.fold(0,(s,x)=>s+x.price*(cart[x.id]??0));
-  void add(Product x) { if((cart[x.id]??0)>=x.stock){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('موجودی این کالا کافی نیست')));return;} setState(()=>cart[x.id]=(cart[x.id]??0)+1); }
-  String money(int n)=>'${n.toString().replaceAllMapped(RegExp(r'(?<=\d)(?=(\d{3})+$)'),(_)=>',')} تومان';
-  Future<void> pay() async { if(cart.isEmpty)return; try { await StoreDb.instance.checkout(cart,total); setState(cart.clear); await refresh(); if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('فروش ثبت شد و موجودی به‌روز شد'))); } catch(e) { if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString()))); await refresh(); } }
-  @override Widget build(BuildContext context) => Directionality(textDirection:TextDirection.rtl,child:Scaffold(appBar:AppBar(title:const Text('عطرینو | فروشگاه عطر'),centerTitle:true,actions:[IconButton(onPressed:refresh,icon:const Icon(Icons.refresh),tooltip:'به‌روزرسانی')]),body:loading?const Center(child:CircularProgressIndicator()):LayoutBuilder(builder:(context,c)=>Row(children:[Expanded(flex:3,child:Column(children:[Padding(padding:const EdgeInsets.all(16),child:Row(children:[Text('موجودی انبار',style:Theme.of(context).textTheme.titleLarge),const Spacer(),Text('${items.length} محصول') ])),Expanded(child:GridView.builder(padding:const EdgeInsets.all(12),gridDelegate:SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount:c.maxWidth>850?3:2,childAspectRatio:0.83,crossAxisSpacing:12,mainAxisSpacing:12),itemCount:items.length,itemBuilder:(context,i){final x=items[i];return Card(clipBehavior:Clip.antiAlias,child:InkWell(onTap:()=>add(x),child:Padding(padding:const EdgeInsets.all(14),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Icon(Icons.spa_outlined,size:32,color:Color(0xff7652a8)),const Spacer(),Text(x.name,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:17)),Text(x.brand, maxLines:1,overflow:TextOverflow.ellipsis,style:TextStyle(color:Colors.grey[600])),const SizedBox(height:8),Text(money(x.price),style:const TextStyle(fontWeight:FontWeight.w600)),const SizedBox(height:5),Row(children:[Text('موجودی: ${x.stock}'),const Spacer(),Icon(Icons.add_circle,color:x.stock>0?const Color(0xff7652a8):Colors.grey)])]))));}))) ])),Expanded(flex:2,child:Container(color:Theme.of(context).colorScheme.surfaceContainer,child:Column(children:[Padding(padding:const EdgeInsets.all(16),child:Text('سبد خرید',style:Theme.of(context).textTheme.titleLarge)),Expanded(child:cart.isEmpty?const Center(child:Text('هنوز کالایی انتخاب نشده')):ListView(children:items.where((x)=>(cart[x.id]??0)>0).map((x)=>ListTile(title:Text(x.name),subtitle:Text(money(x.price)),trailing:Row(mainAxisSize:MainAxisSize.min,children:[IconButton(onPressed:()=>setState(()=>cart[x.id]=cart[x.id]!-1),icon:const Icon(Icons.remove_circle_outline)),Text('${cart[x.id]}'),IconButton(onPressed:()=>add(x),icon:const Icon(Icons.add_circle_outline))]))).toList())),const Divider(),Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Row(children:[const Text('جمع کل',style:TextStyle(fontWeight:FontWeight.bold)),const Spacer(),Text(money(total),style:const TextStyle(fontWeight:FontWeight.bold))])),Padding(padding:const EdgeInsets.all(16),child:SizedBox(width:double.infinity,child:FilledButton.icon(onPressed:cart.isEmpty?null:pay,icon:const Icon(Icons.point_of_sale),label:const Padding(padding:EdgeInsets.all(12),child:Text('ثبت فروش')))))]))))])));
+  Future<void> _checkout() async {
+    if (_cart.isEmpty) return;
+    
+    // کسر از انبار دیتابیس
+    for (var entry in _cart.entries) {
+      final id = entry.key;
+      final qty = entry.value;
+      final product = _products.firstWhere((p) => p['id'] == id);
+      int currentStock = product['stock'] as int;
+      int newStock = currentStock - qty;
+      if (newStock < 0) newStock = 0;
+
+      await _db!.update(
+        'products',
+        {'stock': newStock},
+        where: 'id = ?',
+        whereArgs: [id],
+      );
+    }
+
+    setState(() {
+      _customerPoints += 20; // پاداش خرید در باشگاه مشتریان
+      _cart.clear();
+    });
+
+    await _loadProducts();
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('فاکتور با موفقیت ثبت شد و از انبار کسر گردید! (+۲۰ امتیاز)'),
+        backgroundColor: Colors.green,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    double total = _calculateTotal();
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('سیستم جامع فروشگاه عطر (عطرینو)'),
+        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+        actions: [
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16.0),
+              child: Text(
+                'امتیاز مشتری: $_customerPoints ⭐️',
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+            ),
+          )
+        ],
+      ),
+      body: Row(
+        children: [
+          // بخش فهرست محصولات و انبار
+          Expanded(
+            flex: 3,
+            child: Column(
+              children: [
+                const Padding(
+                  padding: EdgeInsets.all(8.0),
+                  child: Text('فهرست محصولات انبار (ادکلن و اسانس)', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                ),
+                Expanded(
+                  child: _products.isEmpty
+                      ? const Center(child: CircularProgressIndicator())
+                      : ListView.builder(
+                          itemCount: _products.length,
+                          itemBuilder: (context, index) {
+                            final p = _products[index];
+                            final int stock = p['stock'];
+                            return Card(
+                              margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              child: ListTile(
+                                title: Text(p['name'], style: const TextStyle(fontWeight: FontWeight.bold)),
+                                subtitle: Text('دسته‌بندی: ${p['category']} | قیمت: ${p['price']} تومان\nموجودی انبار: $stock'),
+                                isThreeLine: true,
+                                trailing: ElevatedButton.icon(
+                                  onPressed: stock > 0 ? () => _addToCart(p['id']) : null,
+                                  icon: const Icon(Icons.add_shopping_cart, size: 18),
+                                  label: const Text('افزودن'),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          ),
+          const VerticalDivider(width: 1),
+          // بخش صندوق POS و سبد خرید
+          Expanded(
+            flex: 2,
+            child: Column(
+              children: [
+                const Padding(
+                  padding: EdgeInsets.all(16.0),
+                  child: Text('صندوق فروش (POS)', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                ),
+                Expanded(
+                  child: _cart.isEmpty
+                      ? const Center(child: Text('هنوز کالایی انتخاب نشده'))
+                      : ListView(
+                          children: _cart.entries.map((entry) {
+                            final id = entry.key;
+                            final qty = entry.value;
+                            final product = _products.firstWhere((p) => p['id'] == id, orElse: () => {});
+                            if (product.isEmpty) return const SizedBox.shrink();
+                            double itemTotal = (product['price'] as num) * qty;
+                            return ListTile(
+                              title: Text(product['name']),
+                              subtitle: Text('$qty عدد × ${product['price']} = $itemTotal تومان'),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    icon: const Icon(Icons.remove_circle_outline),
+                                    onPressed: () => _removeFromCart(id),
+                                  ),
+                                  Text('$qty', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                                  IconButton(
+                                    icon: const Icon(Icons.add_circle_outline),
+                                    onPressed: () => _addToCart(id),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                ),
+                const Divider(),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                  child: Row(
+                    children: [
+                      const Text('جمع کل:', style: TextStyle(fontSize: 18)),
+                      const Spacer(),
+                      Text('$total تومان', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.purple)),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _cart.isEmpty ? null : _checkout,
+                      icon: const Padding(
+                        padding: EdgeInsets.all(4.0),
+                        child: Icon(Icons.point_of_sale),
+                      ),
+                      label: const Padding(
+                        padding: EdgeInsets.all(12.0),
+                        child: Text('ثبت فروش و صدور فاکتور', style: TextStyle(fontSize: 16)),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
